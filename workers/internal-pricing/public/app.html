@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow, noarchive" />
+<title>LUCAS · Рекомендована вартість аудиту</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Рекомендована вартість аудиту</h1>
+    <button id="logout-btn" class="link-btn">Вийти</button>
+  </header>
+
+  <main class="layout">
+    <section class="card form-card">
+      <h2>Дані клієнта</h2>
+
+      <label class="field">
+        <span>Фінансова звітність клієнта (xlsx / pdf)</span>
+        <input type="file" id="statement-file" accept=".xlsx,.xls,.pdf" />
+      </label>
+
+      <label class="field">
+        <span>Назва / ЄДРПОУ (опційно)</span>
+        <input type="text" id="client-name" placeholder="напр. ТОВ «Приклад», 12345678" />
+      </label>
+
+      <label class="field">
+        <span>Послуга</span>
+        <select id="service-select">
+          <option value="Аудит МСФЗ">Аудит МСФЗ</option>
+          <option value="Аудит за ПсБО">Аудит за ПсБО</option>
+          <option value="Аудит Дія Сіті">Аудит Дія Сіті</option>
+          <option value="Внутрішній аудит">Внутрішній аудит</option>
+          <option value="Консультаційні послуги (аудит)">Консультаційні послуги (аудит)</option>
+        </select>
+      </label>
+
+      <label class="field checkbox-field">
+        <input type="checkbox" id="is-repeat-client" />
+        <span>Повторне замовлення (вже працювали з LUCAS)</span>
+      </label>
+
+      <label class="field checkbox-field">
+        <input type="checkbox" id="is-premium-prior" />
+        <span>Попередній аудитор — мережева компанія (Big4 / BDO / Crowe / Mazars / Baker Tilly тощо)</span>
+      </label>
+
+      <label class="field">
+        <span>Додаткова інформація</span>
+        <textarea id="extra-info" rows="4" placeholder="Контекст, особливості, терміновість тощо"></textarea>
+      </label>
+
+      <button id="estimate-btn" class="primary-btn">Отримати рекомендацію</button>
+    </section>
+
+    <section class="card result-card" id="result-card" hidden>
+      <div id="demo-banner" class="demo-banner" hidden>
+        ⚠ Демо-дані — модель ціноутворення ще навчається на історичних даних CRM.
+      </div>
+
+      <h2>Рекомендований діапазон</h2>
+      <div class="price-range" id="price-range"></div>
+
+      <h3>Розподіл ймовірностей за діапазонами</h3>
+      <div class="dist-chart" id="dist-chart"></div>
+
+      <h3>Основні фактори ціноутворення</h3>
+      <ul class="factors-list" id="factors-list"></ul>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

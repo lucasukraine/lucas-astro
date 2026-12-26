@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "internal-pricing",
+  "main": "src/index.js",
+  "compatibility_date": "2024-09-23",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  // GOOGLE_CLIENT_ID не секретний (видно у фронтенд-коді входу), тому це vars,
+  // а не wrangler secret. SESSION_SECRET — секрет, задається окремо:
+  // npx wrangler secret put SESSION_SECRET
+  "vars": {
+    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+  }
+}
