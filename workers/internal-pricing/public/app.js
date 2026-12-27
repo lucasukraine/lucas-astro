@@ -12,7 +12,13 @@ function renderResult(data) {
   const card = document.getElementById('result-card');
   card.hidden = false;
 
-  document.getElementById('demo-banner').hidden = !data.is_demo;
+  const noticeBanner = document.getElementById('notice-banner');
+  if (data.notice) {
+    noticeBanner.hidden = false;
+    noticeBanner.textContent = (data.is_demo ? '⚠ ' : 'ℹ ') + data.notice;
+  } else {
+    noticeBanner.hidden = true;
+  }
 
   const pr = data.price_range;
   document.getElementById('price-range').innerHTML = `
@@ -49,8 +55,10 @@ document.getElementById('estimate-btn').addEventListener('click', async () => {
       body: JSON.stringify({
         clientName: document.getElementById('client-name').value,
         service: document.getElementById('service-select').value,
+        nUnits: Number(document.getElementById('n-units').value) || 1,
         isRepeatClient: document.getElementById('is-repeat-client').checked,
         isPremiumPriorAuditor: document.getElementById('is-premium-prior').checked,
+        isPublicEntity: document.getElementById('is-public-entity').checked,
         extraInfo: document.getElementById('extra-info').value,
       }),
     });

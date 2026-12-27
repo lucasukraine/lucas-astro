@@ -20,6 +20,10 @@
       <label class="field">
         <span>Фінансова звітність клієнта (xlsx / pdf)</span>
         <input type="file" id="statement-file" accept=".xlsx,.xls,.pdf" />
+        <small class="field-hint">
+          Поки не впливає на розрахунок: аналіз CRM + Clarity показав слабкий зв'язок виручки/активів із
+          ціною в межах одного типу послуги. Залишено для довідки та майбутніх версій методології.
+        </small>
       </label>
 
       <label class="field">
@@ -48,6 +52,16 @@
         <span>Попередній аудитор — мережева компанія (Big4 / BDO / Crowe / Mazars / Baker Tilly тощо)</span>
       </label>
 
+      <label class="field checkbox-field">
+        <input type="checkbox" id="is-public-entity" />
+        <span>Публічна / регульована компанія (ПрАТ, ПАТ, банк, страхова тощо)</span>
+      </label>
+
+      <label class="field">
+        <span>Кількість юросіб × років в угоді (якщо пакетна угода по групі)</span>
+        <input type="number" id="n-units" min="1" step="1" value="1" />
+      </label>
+
       <label class="field">
         <span>Додаткова інформація</span>
         <textarea id="extra-info" rows="4" placeholder="Контекст, особливості, терміновість тощо"></textarea>
@@ -57,9 +71,7 @@
     </section>
 
     <section class="card result-card" id="result-card" hidden>
-      <div id="demo-banner" class="demo-banner" hidden>
-        ⚠ Демо-дані — модель ціноутворення ще навчається на історичних даних CRM.
-      </div>
+      <div id="notice-banner" class="demo-banner" hidden></div>
 
       <h2>Рекомендований діапазон</h2>
       <div class="price-range" id="price-range"></div>

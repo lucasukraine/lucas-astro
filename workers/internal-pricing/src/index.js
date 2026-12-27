@@ -5,6 +5,7 @@
 // X-Robots-Tag: noindex на всіх відповідях — сторінка не має індексуватись.
 
 import { verifyGoogleIdToken, createSessionCookie, clearSessionCookie, getSessionEmail } from './auth.js';
+import { estimate } from './pricing.js';
 
 const ALLOWED_EMAILS = ['katchyk@lucasua.com', 'solokha@lucasua.com'];
 
@@ -48,29 +49,23 @@ function handleLogout() {
   return json({ ok: true }, { headers: { 'Set-Cookie': clearSessionCookie() } });
 }
 
-// Тимчасова заглушка розрахунку — методологія ціноутворення ще в розробці
-// (аналіз CRM + фінзвітності Clarity триває). Повертає чітко позначені
-// демо-дані, щоб фронтенд можна було спроєктувати і погодити заздалегідь.
 async function handleEstimate(request) {
-  return json({
-    ok: true,
-    is_demo: true,
-    notice: 'Демо-дані — модель ціноутворення ще навчається на історичних даних CRM.',
-    price_range: { low: 250000, mid: 390000, high: 620000, currency: 'UAH' },
-    probability_distribution: [
-      { bucket: '< 250 000', probability: 0.12 },
-      { bucket: '250 000 – 400 000', probability: 0.38 },
-      { bucket: '400 000 – 600 000', probability: 0.3 },
-      { bucket: '600 000 – 900 000', probability: 0.14 },
-      { bucket: '> 900 000', probability: 0.06 },
-    ],
-    factors: [
-      { label: 'Орієнтовний дохід клієнта', impact: 'демо' },
-      { label: 'Попередній аудитор (Big4/мережевий)', impact: 'демо' },
-      { label: 'Повторне замовлення в LUCAS', impact: 'демо' },
-      { label: 'Складність / публічний статус компанії', impact: 'демо' },
-    ],
-  });
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: 'Невалідне тіло запиту' }, { status: 400 });
+  }
+  const nUnitsRaw = Number(body.nUnits);
+  return json(
+    estimate({
+      service: body.service,
+      nUnits: Number.isFinite(nUnitsRaw) && nUnitsRaw >= 1 ? nUnitsRaw : 1,
+      isRepeatClient: body.isRepeatClient,
+      isPremiumPriorAuditor: body.isPremiumPriorAuditor,
+      isPublicEntity: body.isPublicEntity,
+    })
+  );
 }
 
 export default {
