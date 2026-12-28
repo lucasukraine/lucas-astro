@@ -22,9 +22,9 @@ function renderResult(data) {
 
   const pr = data.price_range;
   document.getElementById('price-range').innerHTML = `
-    <div class="price-box"><span>Мінімум</span><strong>${formatUAH(pr.low)}</strong></div>
+    <div class="price-box"><span>Нижній орієнтир</span><strong>${formatUAH(pr.low)}</strong></div>
     <div class="price-box price-box-mid"><span>Орієнтир</span><strong>${formatUAH(pr.mid)}</strong></div>
-    <div class="price-box"><span>Максимум</span><strong>${formatUAH(pr.high)}</strong></div>
+    <div class="price-box"><span>Верхній орієнтир</span><strong>${formatUAH(pr.high)}</strong></div>
   `;
 
   const maxP = Math.max(...data.probability_distribution.map((d) => d.probability));

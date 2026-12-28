@@ -3,11 +3,18 @@
 // Внутрішній застосунок LUCAS для рекомендованого ціноутворення аудиторських
 // послуг. Доступ лише для двох адрес — вхід через Google Sign-In, без паролів.
 // X-Robots-Tag: noindex на всіх відповідях — сторінка не має індексуватись.
+//
+// Гейтування за замовчуванням "закрите": лише явно перелічені PUBLIC_PATHS
+// і два POST-маршрути входу/виходу не потребують сесії. Усе інше (включно з
+// будь-якими псевдонімами HTML-шляхів) — лише з дійсною сесією. wrangler.jsonc
+// додатково форсує run_worker_first і html_handling:"none", щоб Cloudflare не
+// обслуговував/не переписував статичні файли в обхід цієї перевірки.
 
 import { verifyGoogleIdToken, createSessionCookie, clearSessionCookie, getSessionEmail } from './auth.js';
 import { estimate } from './pricing.js';
 
 const ALLOWED_EMAILS = ['katchyk@lucasua.com', 'solokha@lucasua.com'];
+const PUBLIC_PATHS = new Set(['/login', '/login.html', '/style.css', '/api/auth/google-client-id']);
 
 function noindexHeaders(extra = {}) {
   return { 'X-Robots-Tag': 'noindex, nofollow, noarchive', ...extra };
@@ -20,7 +27,24 @@ function json(data, init = {}) {
   });
 }
 
+// new Response(body, res) копіює status/statusText/headers із res (читаються
+// через гетери, а не object-spread, який їх губить — тут була помилка: 307
+// редірект Assets перетворювався на 200 з порожнім тілом).
+function withNoindex(res) {
+  const copy = new Response(res.body, res);
+  copy.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  copy.headers.set('X-Content-Type-Options', 'nosniff');
+  return copy;
+}
+
+function checkOrigin(request) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true; // не всі клієнти шлють Origin на same-origin POST
+  return origin === new URL(request.url).origin;
+}
+
 async function handleAuthGoogle(request, env) {
+  if (!checkOrigin(request)) return json({ ok: false, error: 'Невірний Origin' }, { status: 403 });
   let body;
   try {
     body = await request.json();
@@ -45,9 +69,12 @@ async function handleAuthGoogle(request, env) {
   return json({ ok: true, email }, { headers: { 'Set-Cookie': cookie } });
 }
 
-function handleLogout() {
+function handleLogout(request) {
+  if (!checkOrigin(request)) return json({ ok: false, error: 'Невірний Origin' }, { status: 403 });
   return json({ ok: true }, { headers: { 'Set-Cookie': clearSessionCookie() } });
 }
+
+const MAX_UNITS = 500; // запобіжник від абсурдних значень, не бізнес-ліміт
 
 async function handleEstimate(request) {
   let body;
@@ -56,11 +83,21 @@ async function handleEstimate(request) {
   } catch {
     return json({ ok: false, error: 'Невалідне тіло запиту' }, { status: 400 });
   }
-  const nUnitsRaw = Number(body.nUnits);
+  let nUnits = 1;
+  if (body.nUnits !== undefined && body.nUnits !== null && body.nUnits !== '') {
+    const raw = Number(body.nUnits);
+    if (!Number.isInteger(raw) || raw < 1 || raw > MAX_UNITS) {
+      return json(
+        { ok: false, error: `Кількість юросіб×років має бути цілим числом від 1 до ${MAX_UNITS}` },
+        { status: 400 }
+      );
+    }
+    nUnits = raw;
+  }
   return json(
     estimate({
       service: body.service,
-      nUnits: Number.isFinite(nUnitsRaw) && nUnitsRaw >= 1 ? nUnitsRaw : 1,
+      nUnits,
       isRepeatClient: body.isRepeatClient,
       isPremiumPriorAuditor: body.isPremiumPriorAuditor,
       isPublicEntity: body.isPublicEntity,
@@ -80,21 +117,17 @@ export default {
       return handleAuthGoogle(request, env);
     }
     if (pathname === '/api/auth/logout' && request.method === 'POST') {
-      return handleLogout();
+      return handleLogout(request);
     }
     if (pathname === '/login') {
       const res = await env.ASSETS.fetch(new Request(new URL('/login.html', request.url), request));
-      return new Response(res.body, { ...res, headers: { ...Object.fromEntries(res.headers), ...noindexHeaders() } });
+      return withNoindex(res);
     }
 
-    // Лише ці два маршрути містять дані/функціональність застосунку й
-    // потребують сесії. Статичні файли (css/js) не чутливі — хай вантажаться
-    // без гейту, інакше неавторизований /login лишається без стилів.
-    const needsSession = pathname === '/' || pathname === '/api/estimate';
-    if (needsSession) {
+    if (!PUBLIC_PATHS.has(pathname)) {
       const email = await getSessionEmail(request, env.SESSION_SECRET);
       if (!email || !ALLOWED_EMAILS.includes(email)) {
-        if (pathname === '/api/estimate') return json({ ok: false, error: 'Сесія недійсна' }, { status: 401 });
+        if (pathname.startsWith('/api/')) return json({ ok: false, error: 'Сесія недійсна' }, { status: 401 });
         return Response.redirect(new URL('/login', request.url).toString(), 302);
       }
     }
@@ -106,9 +139,6 @@ export default {
     let assetPath = pathname;
     if (assetPath === '/') assetPath = '/app.html';
     const assetRes = await env.ASSETS.fetch(new Request(new URL(assetPath, request.url), request));
-    return new Response(assetRes.body, {
-      ...assetRes,
-      headers: { ...Object.fromEntries(assetRes.headers), ...noindexHeaders() },
-    });
+    return withNoindex(assetRes);
   },
 };

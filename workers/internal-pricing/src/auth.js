@@ -67,7 +67,7 @@ export async function verifyGoogleIdToken(idToken, expectedClientId) {
 
   const payload = JSON.parse(b64urlToText(payloadB64));
   const now = Math.floor(Date.now() / 1000);
-  if (payload.exp < now) throw new Error('Токен прострочений');
+  if (!Number.isFinite(payload.exp) || payload.exp <= now) throw new Error('Токен прострочений або без exp');
   if (payload.iss !== 'https://accounts.google.com' && payload.iss !== 'accounts.google.com') {
     throw new Error('Невірний видавець токена');
   }
@@ -116,25 +116,30 @@ function getCookie(request, name) {
   return match ? match[1] : null;
 }
 
-/** Повертає email із валідної сесійної cookie запиту, або null. */
+/** Повертає email із валідної сесійної cookie запиту, або null. Ніколи не
+ * кидає виняток — будь-яка пошкоджена/чужа cookie трактується як відсутня
+ * сесія, а не як помилка сервера. */
 export async function getSessionEmail(request, secret) {
-  const value = getCookie(request, SESSION_COOKIE);
-  if (!value) return null;
-  const [payloadB64, sigB64] = value.split('.');
-  if (!payloadB64 || !sigB64) return null;
-
-  const key = await hmacKey(secret);
-  const valid = await crypto.subtle.verify(
-    'HMAC',
-    key,
-    b64urlToBytes(sigB64),
-    new TextEncoder().encode(payloadB64)
-  );
-  if (!valid) return null;
-
   try {
+    const value = getCookie(request, SESSION_COOKIE);
+    if (!value) return null;
+    const parts = value.split('.');
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    if (!payloadB64 || !sigB64) return null;
+
+    const key = await hmacKey(secret);
+    const valid = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      b64urlToBytes(sigB64),
+      new TextEncoder().encode(payloadB64)
+    );
+    if (!valid) return null;
+
     const payload = JSON.parse(b64urlToText(payloadB64));
-    if (payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (typeof payload.email !== 'string' || !payload.email) return null;
     return payload.email;
   } catch {
     return null;

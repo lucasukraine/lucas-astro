@@ -12,36 +12,21 @@
   <main class="login-card">
     <h1>LUCAS · Ціноутворення аудиту</h1>
     <p class="muted">Доступ лише для визначених користувачів LUCAS.</p>
-    <div id="g_id_onload"
-         data-client_id="__GOOGLE_CLIENT_ID__"
-         data-callback="handleCredentialResponse"
-         data-auto_prompt="false"></div>
-    <div class="g_id_signin"
-         data-type="standard"
-         data-size="large"
-         data-theme="outline"
-         data-text="signin_with"
-         data-shape="pill"
-         data-logo_alignment="left"></div>
+    <div id="g_id_signin"></div>
     <p id="login-error" class="error" hidden></p>
   </main>
   <script>
-    // data-client_id підставляється сервером нижче (немає шаблонізатора в Workers assets,
-    // тому читаємо значення з /api/auth/google-client-id при завантаженні сторінки).
-    async function bootstrapClientId() {
-      try {
-        const res = await fetch('/api/auth/google-client-id');
-        const { clientId } = await res.json();
-        document.getElementById('g_id_onload').setAttribute('data-client_id', clientId);
-      } catch (e) {
-        showError('Не вдалося ініціалізувати вхід Google.');
-      }
-    }
+    // Немає шаблонізатора в Workers assets, тому Client ID читаємо з
+    // /api/auth/google-client-id. Ініціалізуємо GIS вручну через JS API
+    // (замість паралельної HTML data-атрибутної ініціалізації), щойно готові
+    // і сам скрипт GIS, і реальний clientId — так немає гонитви, коли GIS
+    // встигає ініціалізуватись із плейсхолдером раніше за fetch відповіді.
     function showError(msg) {
       const el = document.getElementById('login-error');
       el.textContent = msg;
       el.hidden = false;
     }
+
     async function handleCredentialResponse(response) {
       try {
         const res = await fetch('/api/auth/google', {
@@ -59,7 +44,38 @@
         showError('Помилка мережі під час входу.');
       }
     }
-    bootstrapClientId();
+
+    function waitForGis() {
+      return new Promise((resolve) => {
+        (function poll() {
+          if (window.google && window.google.accounts && window.google.accounts.id) resolve();
+          else setTimeout(poll, 50);
+        })();
+      });
+    }
+
+    async function init() {
+      try {
+        const [res] = await Promise.all([fetch('/api/auth/google-client-id'), waitForGis()]);
+        const { clientId } = await res.json();
+        if (!clientId || clientId.startsWith('REPLACE_WITH_')) {
+          showError('Вхід Google ще не налаштовано (Client ID).');
+          return;
+        }
+        google.accounts.id.initialize({ client_id: clientId, callback: handleCredentialResponse });
+        google.accounts.id.renderButton(document.getElementById('g_id_signin'), {
+          type: 'standard',
+          size: 'large',
+          theme: 'outline',
+          text: 'signin_with',
+          shape: 'pill',
+          logo_alignment: 'left',
+        });
+      } catch (e) {
+        showError('Не вдалося ініціалізувати вхід Google.');
+      }
+    }
+    init();
   </script>
 </body>
 </html>
