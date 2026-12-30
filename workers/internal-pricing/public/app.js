@@ -47,6 +47,39 @@ function renderResult(data) {
     .join('');
 }
 
+document.getElementById('statement-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  const statusEl = document.getElementById('report-parse-status');
+  if (!file) {
+    statusEl.textContent = '';
+    return;
+  }
+  statusEl.textContent = 'Зчитуємо звітність…';
+
+  const result = await window.LucasReportParser.parseFile(file);
+
+  if (result.industry) {
+    document.getElementById('industry-select').value = result.industry;
+  }
+  if (result.flags.biologicalAssets !== undefined) {
+    document.getElementById('flag-biological-assets').checked = !!result.flags.biologicalAssets;
+  }
+  if (result.flags.intangiblesGoodwill !== undefined) {
+    document.getElementById('flag-intangibles-goodwill').checked = !!result.flags.intangiblesGoodwill;
+  }
+  if (result.flags.investmentProperty !== undefined) {
+    document.getElementById('flag-investment-property').checked = !!result.flags.investmentProperty;
+  }
+  if (result.flags.significantProvisions !== undefined) {
+    document.getElementById('flag-significant-provisions').checked = !!result.flags.significantProvisions;
+  }
+
+  const lines = [];
+  if (result.details.length) lines.push('Автоматично зі звітності — перевірте: ' + result.details.join(' · '));
+  if (result.warnings.length) lines.push(result.warnings.join(' '));
+  statusEl.textContent = lines.join(' ') || (result.supported ? 'Нічого релевантного не знайдено у файлі — заповніть вручну.' : '');
+});
+
 document.getElementById('estimate-btn').addEventListener('click', async () => {
   const btn = document.getElementById('estimate-btn');
   const errorEl = document.getElementById('estimate-error');

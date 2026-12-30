@@ -21,9 +21,12 @@
         <span>Фінансова звітність клієнта (xlsx / pdf)</span>
         <input type="file" id="statement-file" accept=".xlsx,.xls,.pdf" />
         <small class="field-hint">
-          Поки не впливає на розрахунок: аналіз CRM + Clarity показав слабкий зв'язок виручки/активів із
-          ціною в межах одного типу послуги. Залишено для довідки та майбутніх версій методології.
+          Виручка/активи самі по собі на ціну не впливають (слабкий зв'язок за CRM+Clarity). Але з xlsx-балансу
+          автоматично зчитуються фактори складності нижче (галузь за КВЕД, біологічні активи, гудвіл/НМА,
+          інвестнерухомість, забезпечення) — перевірте визначене і скоригуйте за потреби. Для PDF автозчитування
+          недоступне, заповніть ці поля вручну.
         </small>
+        <small id="report-parse-status" class="field-hint" aria-live="polite"></small>
       </label>
 
       <label class="field">
@@ -150,6 +153,8 @@
     </section>
   </main>
 
+  <script src="/vendor/xlsx.full.min.js"></script>
+  <script src="/report-parser.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
