@@ -15,8 +15,9 @@
       `is_demo: false`. Деталі й обмеження — [internal-pricing-methodology.md](internal-pricing-methodology.md)
 - [x] Деплой — https://internal-pricing.ared8840.workers.dev, Google OAuth Client ID
       створено (проєкт "LUCAS Internal Tools", External/Testing), `SESSION_SECRET`
-      встановлено. **katchyk@lucasua.com** доданий як test user і підтверджений
-      Google. **solokha@lucasua.com** Google відхиляє як test user ("must be
+      встановлено. **katchyk@lucasua.com** доданий як test user, вхід перевірено
+      наживо власником — працює, форма застосунку відкривається після Google
+      Sign-In. **solokha@lucasua.com** Google відхиляє як test user ("must be
       associated with an active Google Account, Google Workspace account, or
       Cloud Identity account") — немає активного Google-акаунта на цю адресу;
       потрібно це виправити (створити акаунт на lucasua.com через Workspace
