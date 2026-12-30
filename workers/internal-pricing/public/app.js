@@ -40,7 +40,10 @@ function renderResult(data) {
     .join('');
 
   document.getElementById('factors-list').innerHTML = data.factors
-    .map((f) => `<li><strong>${f.label}:</strong> ${f.impact}</li>`)
+    .map(
+      (f) =>
+        `<li><strong>${f.label}</strong>${f.adjustment ? ` <span class="factor-adj">${f.adjustment}</span>` : ''}: ${f.impact}</li>`
+    )
     .join('');
 }
 
@@ -61,6 +64,14 @@ document.getElementById('estimate-btn').addEventListener('click', async () => {
         isRepeatClient: document.getElementById('is-repeat-client').checked,
         isPremiumPriorAuditor: document.getElementById('is-premium-prior').checked,
         isPublicEntity: document.getElementById('is-public-entity').checked,
+        industry: document.getElementById('industry-select').value,
+        biologicalAssets: document.getElementById('flag-biological-assets').checked,
+        intangiblesGoodwill: document.getElementById('flag-intangibles-goodwill').checked,
+        investmentProperty: document.getElementById('flag-investment-property').checked,
+        significantProvisions: document.getElementById('flag-significant-provisions').checked,
+        itEnvironment: document.getElementById('it-environment-select').value,
+        isMigrationYear: document.getElementById('is-migration-year').checked,
+        deadline: document.getElementById('deadline-select').value,
         extraInfo: document.getElementById('extra-info').value,
       }),
     });

@@ -101,6 +101,14 @@ async function handleEstimate(request) {
       isRepeatClient: body.isRepeatClient,
       isPremiumPriorAuditor: body.isPremiumPriorAuditor,
       isPublicEntity: body.isPublicEntity,
+      industry: body.industry,
+      itEnvironment: body.itEnvironment,
+      isMigrationYear: body.isMigrationYear,
+      deadline: body.deadline,
+      biologicalAssets: body.biologicalAssets,
+      intangiblesGoodwill: body.intangiblesGoodwill,
+      investmentProperty: body.investmentProperty,
+      significantProvisions: body.significantProvisions,
     })
   );
 }

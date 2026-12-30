@@ -48,6 +48,61 @@ const PRICE_FACTORS = {
   bundleDiscountPerUnit: 0.82,
 };
 
+// ШАР ОБ'ЄКТИВНОЇ СКЛАДНОСТІ АУДИТУ (ISA/ISQC) — на відміну від PRICE_FACTORS
+// вище, ці мультиплікатори НЕ виведені з історичних КП (таких даних катма):
+// це експертна оцінка складності аудиторського процесу за стандартами ISA,
+// яку потрібно буде відкалібрувати, коли накопичиться реальна статистика
+// використання застосунку. Свідомо виключено (рішення власника): групові
+// завдання (ISA 600) — відкладено; перший рік аудиту (ISA 510) — навпаки,
+// на нього пропонуємо найкращу ціну, а не надбавку. Деталі й обґрунтування
+// кожного фактора — docs/ops/internal-pricing-methodology.md, розділ 10.
+
+// Галузь — проксі через КВЕД (НЕ розмір компанії): ISA 315 вимагає розуміння
+// бізнесу клієнта саме через природу операцій і облікових оцінок, а не через
+// виручку/активи.
+const INDUSTRY_COMPLEXITY = {
+  trade_services: { label: 'Торгівля / послуги', multiplier: 1.0 },
+  manufacturing: { label: 'Виробництво / переробна промисловість', multiplier: 1.15 },
+  construction: { label: 'Будівництво', multiplier: 1.15 },
+  agro: { label: 'Агросектор (біологічні активи, IAS 41)', multiplier: 1.3 },
+  it: { label: 'ІТ / розробка ПЗ', multiplier: 1.15 },
+  real_estate: { label: 'Нерухомість / девелопмент', multiplier: 1.25 },
+  financial: { label: 'Фінансові послуги / страхування', multiplier: 1.5 },
+  other: { label: 'Інше / не визначено', multiplier: 1.0 },
+};
+
+// Присутність суттєвих статей балансу, що вимагають облікових оцінок і часто
+// — залучення експерта (ISA 540, ISA 620). Визначається вручну продавцем за
+// завантаженою звітністю клієнта (парсингу файлу поки немає). Кожен прапорець
+// додає свою надбавку, сума обмежена ESTIMATE_BUMP_CAP, щоб не перемножувати
+// ризики нескінченно при співпадінні кількох ознак.
+const ESTIMATE_FLAGS = {
+  biologicalAssets: { label: 'Суттєві біологічні активи на балансі (IAS 41)', bump: 0.08 },
+  intangiblesGoodwill: { label: 'Суттєві нематеріальні активи/гудвіл (тест на знецінення)', bump: 0.06 },
+  investmentProperty: { label: 'Інвестиційна нерухомість за справедливою вартістю (IAS 40)', bump: 0.06 },
+  significantProvisions: { label: "Суттєві забезпечення/оціночні зобов'язання", bump: 0.05 },
+};
+const ESTIMATE_BUMP_CAP = 0.2;
+
+// ІТ-середовище обліку (ISA 315, редакція 2019 — великий акцент на ІТ
+// загальних контролях). Рік міграції облікової системи — окрема тимчасова
+// надбавка (перехідний рік завжди складніший за стабільний).
+const IT_ENVIRONMENT = {
+  integrated_erp: { label: 'Єдина інтегрована ERP-система', multiplier: 1.0 },
+  multiple_systems: { label: 'Кілька систем, що потребують звірки', multiplier: 1.1 },
+  manual_excel: { label: 'Переважно ручний облік / Excel', multiplier: 1.2 },
+};
+const MIGRATION_YEAR_BUMP = 0.1;
+
+// Стиснутий дедлайн звітності — не ISA-фактор per se, але реальний і
+// прямий драйвер вартості (понаднормова робота, залучення старших
+// спеціалістів поза планом).
+const DEADLINE = {
+  standard: { label: 'Стандартний термін', multiplier: 1.0 },
+  tight: { label: 'Стиснутий дедлайн (понаднормова робота)', multiplier: 1.15 },
+  urgent: { label: 'Дуже стиснутий / терміновий дедлайн', multiplier: 1.3 },
+};
+
 // Логістична регресія (statsmodels Logit, n=808, LLR p<1e-14, Pseudo R²=0.144):
 //   logit(P(виграш)) = const + b_price*log(ціна_за_одиницю/медіана_послуги)
 //                       + b_repeat*повторний + b_premium*преміум_аудитор
@@ -71,6 +126,12 @@ function round(n, step) {
   return Math.round(n / step) * step;
 }
 
+// Розмір коригування у відсотках від множника: ×1.15 → "+15%", ×0.82 → "-18%".
+function pct(multiplier) {
+  const p = Math.round((multiplier - 1) * 1000) / 10;
+  return (p >= 0 ? '+' : '') + p + '%';
+}
+
 export function estimate(input) {
   const service = AUDIT_SERVICES.includes(input.service) ? input.service : null;
   const base = service ? SERVICE_BASE[service] : FALLBACK_BASE;
@@ -87,9 +148,27 @@ export function estimate(input) {
     (publicEntity ? PRICE_FACTORS.publicEntity : 1);
   const bundleFactor = nUnits > 1 ? PRICE_FACTORS.bundleDiscountPerUnit : 1;
 
-  const perUnitLow = base.p25 * priceMultiplier;
-  const perUnitMid = base.p50 * priceMultiplier;
-  const perUnitHigh = base.p75 * priceMultiplier;
+  const industry = INDUSTRY_COMPLEXITY[input.industry] || null;
+  const itEnv = IT_ENVIRONMENT[input.itEnvironment] || null;
+  const deadline = DEADLINE[input.deadline] || null;
+  const migrationYear = !!input.isMigrationYear;
+
+  const activeEstimateFlags = Object.keys(ESTIMATE_FLAGS).filter((key) => !!input[key]);
+  const estimateBump = Math.min(
+    activeEstimateFlags.reduce((sum, key) => sum + ESTIMATE_FLAGS[key].bump, 0),
+    ESTIMATE_BUMP_CAP
+  );
+
+  const complexityMultiplier =
+    (industry ? industry.multiplier : 1) *
+    (itEnv ? itEnv.multiplier : 1) *
+    (migrationYear ? 1 + MIGRATION_YEAR_BUMP : 1) *
+    (deadline ? deadline.multiplier : 1) *
+    (1 + estimateBump);
+
+  const perUnitLow = base.p25 * priceMultiplier * complexityMultiplier;
+  const perUnitMid = base.p50 * priceMultiplier * complexityMultiplier;
+  const perUnitHigh = base.p75 * priceMultiplier * complexityMultiplier;
 
   const low = round(perUnitLow * bundleFactor * nUnits, 1000);
   const mid = round(perUnitMid * bundleFactor * nUnits, 1000);
@@ -124,33 +203,69 @@ export function estimate(input) {
   const factors = [
     {
       label: 'Базовий рівень ціни послуги',
+      adjustment: null,
       impact: service
         ? `медіана історичних КП (n=${base.n}): ${formatUAH(base.p50)}`
         : `послугу не розпізнано — використано загальну медіану (n=${base.n})`,
     },
     {
       label: 'Повторне замовлення в LUCAS',
+      adjustment: '0% до ціни',
       impact: repeatClient
-        ? 'враховано: найсильніший і статистично значущий фактор моделі виграшу (β=+1.70, p<0.001) — конкретний приріст у в.п. залежить від ціни, див. криву нижче'
+        ? 'на ціну не впливає — враховано лише в моделі ймовірності виграшу: найсильніший і статистично значущий фактор (β=+1.70, p<0.001), конкретний приріст у в.п. залежить від ціни, див. криву нижче'
         : 'не позначено — за даними CRM найсильніший фактор виграшу, варто уточнити',
     },
     {
       label: 'Попередній аудитор — мережева компанія (Big4/BDO/Crowe тощо)',
+      adjustment: premiumPrior ? pct(PRICE_FACTORS.premiumPriorAuditor) : '0%',
       impact: premiumPrior
-        ? `враховано: ціна ×${PRICE_FACTORS.premiumPriorAuditor} (бізнес-евристика, не регресія); у моделі виграшу напрям позитивний, але статистично не значущий (p=0.165, мала підвибірка)`
+        ? `враховано: ціна ×${PRICE_FACTORS.premiumPriorAuditor} (${pct(PRICE_FACTORS.premiumPriorAuditor)}, бізнес-евристика, не регресія); у моделі виграшу напрям позитивний, але статистично не значущий (p=0.165, мала підвибірка)`
         : 'не позначено',
     },
     {
       label: 'Публічна/регульована компанія (ПрАТ/ПАТ/банк/страхова)',
+      adjustment: publicEntity ? pct(PRICE_FACTORS.publicEntity) : '0%',
       impact: publicEntity
-        ? `враховано: ціна ×${PRICE_FACTORS.publicEntity} (бізнес-евристика, не регресія); у моделі виграшу не значуще (p=0.35, мала підвибірка)`
+        ? `враховано: ціна ×${PRICE_FACTORS.publicEntity} (${pct(PRICE_FACTORS.publicEntity)}, бізнес-евристика, не регресія); у моделі виграшу не значуще (p=0.35, мала підвибірка)`
         : 'не позначено',
     },
   ];
   if (nUnits > 1) {
     factors.push({
       label: 'Пакетна угода (кілька юросіб/років)',
-      impact: `${nUnits} од., знижка за одиницю ×${PRICE_FACTORS.bundleDiscountPerUnit} (історична медіана по пакетних угодах)`,
+      adjustment: `${pct(PRICE_FACTORS.bundleDiscountPerUnit)} за одиницю`,
+      impact: `${nUnits} од., знижка за одиницю ×${PRICE_FACTORS.bundleDiscountPerUnit} (${pct(PRICE_FACTORS.bundleDiscountPerUnit)}, історична медіана по пакетних угодах)`,
+    });
+  }
+
+  factors.push({
+    label: 'Галузь (об\'єктивна складність за ISA, не з CRM)',
+    adjustment: industry ? pct(industry.multiplier) : '0%',
+    impact: industry
+      ? `${industry.label}: ціна ×${industry.multiplier} (${pct(industry.multiplier)}, експертна оцінка, не каліброва на даних)`
+      : 'не вказано — застосовано +0%',
+  });
+  if (activeEstimateFlags.length) {
+    factors.push({
+      label: 'Облікові оцінки, що вимагають судження/експерта (ISA 540/620)',
+      adjustment: `${pct(1 + estimateBump)} (межа ${pct(1 + ESTIMATE_BUMP_CAP)})`,
+      impact: `${activeEstimateFlags.map((k) => `${ESTIMATE_FLAGS[k].label} (${pct(1 + ESTIMATE_FLAGS[k].bump)})`).join('; ')} — сумарно ×${round100(1 + estimateBump)} (${pct(1 + estimateBump)}, межа ×${round100(1 + ESTIMATE_BUMP_CAP)})`,
+    });
+  }
+  factors.push({
+    label: 'ІТ-середовище обліку (ISA 315)',
+    adjustment: itEnv
+      ? `${pct(itEnv.multiplier)}${migrationYear ? `, ${pct(1 + MIGRATION_YEAR_BUMP)} (рік міграції)` : ''}`
+      : '0%',
+    impact: itEnv
+      ? `${itEnv.label}: ціна ×${itEnv.multiplier} (${pct(itEnv.multiplier)})${migrationYear ? ` + рік міграції облікової системи ×${round100(1 + MIGRATION_YEAR_BUMP)} (${pct(1 + MIGRATION_YEAR_BUMP)})` : ''}`
+      : 'не вказано — застосовано +0%',
+  });
+  if (deadline && deadline.multiplier !== 1) {
+    factors.push({
+      label: 'Терміновість звітності',
+      adjustment: pct(deadline.multiplier),
+      impact: `${deadline.label}: ціна ×${deadline.multiplier} (${pct(deadline.multiplier)})`,
     });
   }
 
@@ -161,8 +276,9 @@ export function estimate(input) {
     notice:
       'Методологія v1 — ЕКСПЕРИМЕНТАЛЬНИЙ орієнтир на історичних КП LUCAS (CRM), не перевірений поза навчальною ' +
       'вибіркою: не остаточне рішення про ціну, а довідка для партнера. Виручка/активи клієнта з фінзвітності ' +
-      'поки НЕ входять у формулу ціни — кореляція з ціною в межах одного типу послуги слабка (детальніше — ' +
-      'docs/ops/internal-pricing-methodology.md).',
+      'поки НЕ входять у формулу ціни — кореляція з ціною в межах одного типу послуги слабка. Мультиплікатори ' +
+      'складності (галузь/облікові оцінки/ІТ-середовище/терміновість) — експертна оцінка за ISA, ще не ' +
+      'калібрована на реальних результатах (детальніше — docs/ops/internal-pricing-methodology.md).',
     price_range: { low, mid, high, currency: 'UAH' },
     probability_distribution,
     factors,
@@ -171,4 +287,8 @@ export function estimate(input) {
 
 function formatUAH(n) {
   return new Intl.NumberFormat('uk-UA').format(Math.round(n)) + ' грн';
+}
+
+function round100(n) {
+  return Math.round(n * 100) / 100;
 }

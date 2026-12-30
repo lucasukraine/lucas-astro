@@ -159,3 +159,20 @@ h1, h2, h3 { font-family: var(--display); margin: 0 0 16px; }
   font-size: 14px;
 }
 .factors-list li:last-child { border-bottom: none; }
+.factor-adj {
+  display: inline-block;
+  background: rgba(255, 92, 31, 0.15);
+  color: var(--orange);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.field-label {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 4px 0 6px;
+}
