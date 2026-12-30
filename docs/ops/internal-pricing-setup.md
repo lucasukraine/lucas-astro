@@ -13,7 +13,16 @@
 - [x] Методологія ціноутворення v1 (базова ціна по послузі + мультиплікатори +
       логістична модель ймовірності виграшу) — `/api/estimate` рахує реально,
       `is_demo: false`. Деталі й обмеження — [internal-pricing-methodology.md](internal-pricing-methodology.md)
-- [ ] Деплой і прив'язка домену — потребує дій власника (розділи 1–3 нижче)
+- [x] Деплой — https://internal-pricing.ared8840.workers.dev, Google OAuth Client ID
+      створено (проєкт "LUCAS Internal Tools", External/Testing), `SESSION_SECRET`
+      встановлено. **katchyk@lucasua.com** доданий як test user і підтверджений
+      Google. **solokha@lucasua.com** Google відхиляє як test user ("must be
+      associated with an active Google Account, Google Workspace account, or
+      Cloud Identity account") — немає активного Google-акаунта на цю адресу;
+      потрібно це виправити (створити акаунт на lucasua.com через Workspace
+      Admin console, або дати інший email), після чого додати в Audience →
+      Test users на https://console.cloud.google.com/auth/audience?project=gleaming-plate-519314-r1
+- [ ] Власний домен `internal.lucasua.com` — опційно, розділ 4 нижче
 
 ## 1. Створити Google OAuth Client ID
 

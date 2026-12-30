@@ -18,6 +18,6 @@
   // а не wrangler secret. SESSION_SECRET — секрет, задається окремо:
   // npx wrangler secret put SESSION_SECRET
   "vars": {
-    "GOOGLE_CLIENT_ID": "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID"
+    "GOOGLE_CLIENT_ID": "858190828063-gfe2oopi16isrepainmutvt5on1hcktp.apps.googleusercontent.com"
   }
 }
