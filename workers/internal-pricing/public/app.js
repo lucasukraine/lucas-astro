@@ -46,6 +46,8 @@ function renderResult(data) {
 
 document.getElementById('estimate-btn').addEventListener('click', async () => {
   const btn = document.getElementById('estimate-btn');
+  const errorEl = document.getElementById('estimate-error');
+  errorEl.hidden = true;
   btn.disabled = true;
   btn.textContent = 'Рахуємо…';
   try {
@@ -63,7 +65,19 @@ document.getElementById('estimate-btn').addEventListener('click', async () => {
       }),
     });
     const data = await res.json();
-    if (data.ok) renderResult(data);
+    if (data.ok) {
+      renderResult(data);
+    } else if (res.status === 401) {
+      errorEl.textContent = 'Сесію завершено — увійдіть повторно.';
+      errorEl.hidden = false;
+      window.location.href = '/login';
+    } else {
+      errorEl.textContent = data.error || 'Не вдалося порахувати оцінку.';
+      errorEl.hidden = false;
+    }
+  } catch (e) {
+    errorEl.textContent = 'Помилка мережі під час розрахунку.';
+    errorEl.hidden = false;
   } finally {
     btn.disabled = false;
     btn.textContent = 'Отримати рекомендацію';
